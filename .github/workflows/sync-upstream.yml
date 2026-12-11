@@ -1,0 +1,50 @@
+name: Sync upstream
+
+# Weekly: merge storytold/pdfcraft main into this fork on a branch and open a PR.
+# Clean merge -> PR for you to review and merge (merge commit, not squash).
+# Conflicts -> an issue listing the conflicting files (see UPSTREAM_SYNC.md for the resolution rules).
+
+on:
+  schedule:
+    - cron: "0 14 * * 1"   # Mondays 14:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+      - name: Merge upstream/main
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/storytold/pdfcraft.git
+          git fetch -q upstream main
+          BEHIND=$(git rev-list --count HEAD..upstream/main)
+          echo "behind=$BEHIND" >> "$GITHUB_OUTPUT"
+          if [ "$BEHIND" = "0" ]; then echo "Already up to date with upstream."; exit 0; fi
+          BRANCH="chore/sync-upstream-$(date -u +%Y%m%d)"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          git checkout -b "$BRANCH"
+          if git merge upstream/main -m "chore(sync): merge upstream/main"; then
+            git push -u origin "$BRANCH"
+            gh pr create --base main --head "$BRANCH" \
+              --title "chore(sync): merge upstream/main ($BEHIND commits)" \
+              --body "Automated weekly sync of storytold/pdfcraft main. Merge with a merge commit (not squash). Run cargo check on the SDK, REST and PyO3 crates first (see UPSTREAM_SYNC.md)."
+          else
+            FILES=$(git diff --name-only --diff-filter=U | sed 's/^/- /')
+            git merge --abort
+            gh issue create --title "Upstream sync has conflicts ($BEHIND commits behind)" \
+              --body "Merging upstream/main conflicts in:"$'\n\n'"$FILES"$'\n\n'"Resolve following UPSTREAM_SYNC.md."
+          fi

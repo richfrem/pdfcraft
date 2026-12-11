@@ -29,3 +29,7 @@ This repository is a fork of `https://github.com/storytold/pdfcraft` that adds `
    git checkout main && git merge --ff-only chore/sync-upstream
    git branch -d chore/sync-upstream
    ```
+
+## Automation
+
+`.github/workflows/sync-upstream.yml` runs every Monday (and on demand from the Actions tab). It opens a PR merging `upstream/main` when the merge is clean, or an issue listing conflicting files when it is not. The fork does not need upstream to accept pull requests; this only pulls their changes in.
